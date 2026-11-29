@@ -24,8 +24,10 @@ export const MAP_POIS = [
   { id: "poi-9", name: "Reliance Digital Hub", category: "Electronics", lat: 18.5089, lng: 73.8162, rating: 4.2, address: "Karve Rd, Kothrud", open: "Open till 9:30 PM", safetyNote: "Near Metro pillar lighting" },
   { id: "poi-10", name: "Stanza Living Women's Hostel", category: "Hostels", lat: 18.5245, lng: 73.8404, rating: 4.7, address: "Model Colony / FC Link Rd", open: "24x7 Biometric Gate", safetyNote: "24x7 female warden & CCTV" },
   { id: "poi-11", name: "COEP Girls Hostel Block", category: "Hostels", lat: 18.5284, lng: 73.8548, rating: 4.5, address: "Shivajinagar Campus", open: "24x7 Campus Security", safetyNote: "Campus patrol + nearby gate lights" },
-  { id: "poi-12", name: "PMC Civic & Tech Office Park", category: "Offices", lat: 18.5256, lng: 73.8511, rating: 4.3, address: "Shivajinagar Main Rd", open: "9 AM - 8 PM", safetyNote: "Security desk & well-lit bus bay" },
-  { id: "poi-13", name: "Persistent Systems Office", category: "Offices", lat: 18.5322, lng: 73.8295, rating: 4.6, address: "Senapati Bapat Rd", open: "24x7 Corporate Guard", safetyNote: "Verified night shuttle & security" }
+  { id: "poi-12", name: "PMC Civic & Tech Office Park", category: "Offices", lat: 18.5256, lng: 73.8511, rating: 4.3, reviewsCount: 112, address: "Shivajinagar Main Rd", open: "9 AM - 8 PM", safetyNote: "Security desk & well-lit bus bay" },
+  { id: "poi-13", name: "Persistent Systems Office", category: "Offices", lat: 18.5322, lng: 73.8295, rating: 4.6, reviewsCount: 245, address: "Senapati Bapat Rd", open: "24x7 Corporate Guard", safetyNote: "Verified night shuttle & security" },
+  { id: "poi-14", name: "Hotel Ketan (Verified Safe Stay)", category: "Hostels", lat: 18.5179, lng: 73.8408, rating: 4.5, reviewsCount: 318, address: "FC Road, Deccan", open: "24x7 Front Desk", safetyNote: "24x7 reception, CCTV & main road entry" },
+  { id: "poi-15", name: "JW Marriott & Safe Lobby Zone", category: "Hostels", lat: 18.5329, lng: 73.8299, rating: 4.8, reviewsCount: 520, address: "Senapati Bapat Rd", open: "24x7 Security", safetyNote: "24x7 security & brightly lit driveway" }
 ];
 
 export const INITIAL_REPORTS = [
@@ -164,15 +166,17 @@ export const INITIAL_REPORTS = [
 ];
 
 export const SAFE_PLACES = [
-  { id: "sp-1", name: "Shivajinagar Police Station", type: "Police Station", lat: 18.5315, lng: 73.8501, open24x7: true, phone: "020-25536263", charging: true },
-  { id: "sp-2", name: "Deccan Gymkhana Police Chowky", type: "Police Station", lat: 18.5167, lng: 73.8429, open24x7: true, phone: "020-25651345", charging: true },
-  { id: "sp-3", name: "Kothrud Police Station", type: "Police Station", lat: 18.5064, lng: 73.8112, open24x7: true, phone: "020-25382121", charging: true },
-  { id: "sp-4", name: "Sahyadri Super Speciality Hospital", type: "Hospital", lat: 18.5150, lng: 73.8350, open24x7: true, phone: "020-67213000", charging: true },
-  { id: "sp-5", name: "Sancheti Hospital Emergency", type: "Hospital", lat: 18.5299, lng: 73.8529, open24x7: true, phone: "020-28999999", charging: true },
-  { id: "sp-6", name: "Apollo 24x7 Verified Medical Shop", type: "Medical Shop", lat: 18.5210, lng: 73.8414, open24x7: true, phone: "020-25671122", charging: false },
-  { id: "sp-7", name: "HP 24h Open Petrol Pump & Help Point", type: "Petrol Pump", lat: 18.5112, lng: 73.8280, open24x7: true, phone: "112", charging: true },
-  { id: "sp-8", name: "Garware Metro Station Help Desk", type: "Transit Help Point", lat: 18.5142, lng: 73.8387, open24x7: false, phone: "1800-270-5501", charging: true },
-  { id: "sp-9", name: "Vanaz Metro Charging & Security Kiosk", type: "Charging & Help", lat: 18.5082, lng: 73.8065, open24x7: true, phone: "1800-270-5501", charging: true }
+  { id: "sp-1", name: "Shivajinagar Police Station", type: "Police Station", lat: 18.5315, lng: 73.8501, open24x7: true, phone: "020-25536263", charging: true, rating: 4.7, reviewsCount: 148 },
+  { id: "sp-2", name: "Deccan Gymkhana Police Chowky", type: "Police Station", lat: 18.5167, lng: 73.8429, open24x7: true, phone: "020-25651345", charging: true, rating: 4.8, reviewsCount: 215 },
+  { id: "sp-3", name: "Kothrud Police Station", type: "Police Station", lat: 18.5064, lng: 73.8112, open24x7: true, phone: "020-25382121", charging: true, rating: 4.6, reviewsCount: 132 },
+  { id: "sp-4", name: "Sahyadri Super Speciality Hospital", type: "Hospital", lat: 18.5150, lng: 73.8350, open24x7: true, phone: "020-67213000", charging: true, rating: 4.7, reviewsCount: 412 },
+  { id: "sp-5", name: "Sancheti Hospital Emergency", type: "Hospital", lat: 18.5299, lng: 73.8529, open24x7: true, phone: "020-28999999", charging: true, rating: 4.6, reviewsCount: 389 },
+  { id: "sp-6", name: "Apollo 24x7 Verified Medical Shop", type: "Medical Shop", lat: 18.5210, lng: 73.8414, open24x7: true, phone: "020-25671122", charging: false, rating: 4.8, reviewsCount: 194 },
+  { id: "sp-10", name: "Wellness Forever 24x7 Medical", type: "Medical Shop", lat: 18.5145, lng: 73.8402, open24x7: true, phone: "020-25448899", charging: false, rating: 4.5, reviewsCount: 162 },
+  { id: "sp-7", name: "HP 24h Open Petrol Pump & Help Point", type: "Petrol Pump", lat: 18.5112, lng: 73.8280, open24x7: true, phone: "112", charging: true, rating: 4.4, reviewsCount: 98 },
+  { id: "sp-8", name: "Garware Metro & Bus Help Desk", type: "Transit Help Point", lat: 18.5142, lng: 73.8387, open24x7: false, phone: "1800-270-5501", charging: true, rating: 4.8, reviewsCount: 340 },
+  { id: "sp-9", name: "Vanaz Metro & Kothrud Bus Hub", type: "Charging & Help", lat: 18.5082, lng: 73.8065, open24x7: true, phone: "1800-270-5501", charging: true, rating: 4.6, reviewsCount: 225 },
+  { id: "sp-11", name: "Deccan Gymkhana PMPML Bus Stand", type: "Transit Help Point", lat: 18.5162, lng: 73.8419, open24x7: true, phone: "1800-270-5501", charging: false, rating: 4.3, reviewsCount: 276 }
 ];
 
 export const CROWD_ZONES = [

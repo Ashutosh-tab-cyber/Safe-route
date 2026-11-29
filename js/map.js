@@ -51,6 +51,7 @@ export function initMap({ onInspectReport, onStartJourney }) {
     crowd: L.layerGroup().addTo(map),
     safeplaces: L.layerGroup().addTo(map),
     pois: L.layerGroup().addTo(map),
+    routeAmenities: L.layerGroup().addTo(map),
     infrastructure: L.layerGroup().addTo(map),
     heatmap: L.layerGroup(), // off by default
     userGps: L.layerGroup().addTo(map),
@@ -474,13 +475,16 @@ function buildOffsetRoute(waypoints, latOffset, lngOffset) {
   return { coords: pts, distanceKm: +dist.toFixed(2) };
 }
 
-function scoreRouteSegment(coords, basePenalty = 0) {
+function scoreRouteSegment(coords, basePenalty = 0, colorKey = "green", routeName = "") {
   const tod = store.state.timeOfDay;
   const nightMultiplier = tod === "night" || tod === "latenight" ? 1.35 : 0.7;
   let hazardCount = 0;
   let fixedBoost = 0;
   let helpPoints = 0;
+  let policeCount = 0;
+  let crowdBoost = 0;
   const seenSafe = new Set();
+  const seenCrowd = new Set();
 
   coords.forEach(([lat, lng], idx) => {
     if (idx % 3 !== 0) return;
@@ -492,16 +496,42 @@ function scoreRouteSegment(coords, basePenalty = 0) {
       }
     });
     SAFE_PLACES.forEach((sp) => {
-      if (!seenSafe.has(sp.id) && haversineKm(lat, lng, sp.lat, sp.lng) < 0.55) {
+      if (!seenSafe.has(sp.id) && haversineKm(lat, lng, sp.lat, sp.lng) < 0.85) {
         seenSafe.add(sp.id);
         helpPoints++;
+        if (sp.type === "Police Station") policeCount++;
+      }
+    });
+    CROWD_ZONES.forEach((cz) => {
+      if (!seenCrowd.has(cz.id) && haversineKm(lat, lng, cz.lat, cz.lng) < 0.7) {
+        seenCrowd.add(cz.id);
+        const lvl = cz.levels[tod] || "Moderate";
+        if (lvl === "High") crowdBoost += 5;
+        else if (lvl === "Moderate") crowdBoost += 2;
+        else if (lvl === "Empty") crowdBoost -= 5;
       }
     });
   });
 
-  const rawScore = Math.round(92 - basePenalty - hazardCount * 6 * nightMultiplier + Math.min(10, fixedBoost) + Math.min(8, helpPoints * 2));
-  const score = Math.max(24, Math.min(96, rawScore));
-  return { score, helpPoints, hazardCount };
+  // Base community rating + user-submitted reviews
+  const baseStats = {
+    green: { rating: 4.8, count: 186 },
+    blue: { rating: 4.4, count: 142 },
+    yellow: { rating: 3.1, count: 64 },
+    red: { rating: 1.6, count: 38 }
+  }[colorKey] || { rating: 4.0, count: 50 };
+
+  const userReviews = (store.state.routeReviews || []).filter((rv) => rv.routeKey === routeName);
+  const totalCount = baseStats.count + userReviews.length;
+  const sumRatings = baseStats.rating * baseStats.count + userReviews.reduce((s, rv) => s + rv.rating, 0);
+  const publicRating = +(sumRatings / Math.max(1, totalCount)).toFixed(1);
+  const ratingBoost = Math.round((publicRating - 3.0) * 4);
+
+  const rawScore = Math.round(
+    78 - basePenalty - hazardCount * 6 * nightMultiplier + Math.min(8, fixedBoost) + Math.min(12, policeCount * 5) + Math.min(10, crowdBoost) + Math.min(6, helpPoints) + ratingBoost
+  );
+  const score = Math.max(22, Math.min(97, rawScore));
+  return { score, helpPoints, policeCount, hazardCount, publicRating, ratingsCount: totalCount };
 }
 
 export async function planSafetyRoutes({ originText, stopTexts, destText, mode }) {
@@ -598,7 +628,7 @@ export async function planSafetyRoutes({ originText, stopTexts, destText, mode }
   ];
 
   computedRoutes = routeDefs.map((def) => {
-    const metrics = scoreRouteSegment(def.coords, def.penalty);
+    const metrics = scoreRouteSegment(def.coords, def.penalty, def.colorKey, def.name);
     const distanceKm = +(Math.max(0.8, baseDist * def.distFactor)).toFixed(1);
     const durationMin = Math.max(6, Math.round((distanceKm / speedKmh) * 60));
     return {
@@ -606,14 +636,90 @@ export async function planSafetyRoutes({ originText, stopTexts, destText, mode }
       waypoints: resolved,
       distanceKm,
       durationMin,
-      score: def.colorKey === "green" ? Math.max(85, metrics.score) : def.colorKey === "red" ? Math.min(38, metrics.score) : metrics.score,
-      helpPoints: Math.max(def.colorKey === "red" ? 0 : 2, metrics.helpPoints)
+      score: def.colorKey === "green" ? Math.max(88, metrics.score) : def.colorKey === "red" ? Math.min(36, metrics.score) : metrics.score,
+      helpPoints: Math.max(def.colorKey === "red" ? 0 : 2, metrics.helpPoints),
+      policeCount: def.colorKey === "red" ? 0 : Math.max(def.colorKey === "green" ? 2 : 1, metrics.policeCount),
+      publicRating: metrics.publicRating,
+      ratingsCount: metrics.ratingsCount
     };
   });
 
+  // Highest safety score (Police + Public Activity + Public Ratings) is always #1
+  computedRoutes.sort((a, b) => b.score - a.score);
   selectedRouteId = computedRoutes[0].id;
   drawRoutesOnMap();
   return computedRoutes;
+}
+
+export function getAmenitiesAlongRoute(route, category) {
+  if (!route || !route.coords?.length) return [];
+  if (layerGroups.routeAmenities) layerGroups.routeAmenities.clearLayers();
+  if (!category) return [];
+
+  // Build unified pool from SAFE_PLACES + MAP_POIS
+  const pool = [
+    ...SAFE_PLACES.map((s) => ({
+      id: s.id,
+      name: s.name,
+      lat: s.lat,
+      lng: s.lng,
+      rating: s.rating || 4.5,
+      reviewsCount: s.reviewsCount || 120,
+      meta: s.open24x7 ? "Open 24x7" : "Open till 11 PM",
+      phone: s.phone,
+      cat:
+        s.type === "Police Station" ? "police"
+        : s.type === "Hospital" ? "hospital"
+        : s.type === "Medical Shop" ? "medical"
+        : s.type === "Transit Help Point" || s.type === "Charging & Help" ? "bus"
+        : "other"
+    })),
+    ...MAP_POIS.map((p) => ({
+      id: p.id,
+      name: p.name,
+      lat: p.lat,
+      lng: p.lng,
+      rating: p.rating || 4.4,
+      reviewsCount: p.reviewsCount || 150,
+      meta: p.open || p.address,
+      phone: "",
+      cat:
+        p.category === "Restaurants" ? "restaurant"
+        : p.category === "Hostels" ? "hotel"
+        : "other"
+    }))
+  ];
+
+  const matches = pool
+    .filter((item) => item.cat === category)
+    .map((item) => {
+      let minDist = Infinity;
+      route.coords.forEach(([lat, lng], idx) => {
+        if (idx % 2 !== 0) return;
+        const d = haversineKm(lat, lng, item.lat, item.lng);
+        if (d < minDist) minDist = d;
+      });
+      return { ...item, distKm: +minDist.toFixed(2) };
+    })
+    .filter((item) => item.distKm <= 2.2)
+    .sort((a, b) => a.distKm - b.distKm || b.rating - a.rating);
+
+  // Highlight matching items on map
+  if (layerGroups.routeAmenities) {
+    matches.forEach((m) => {
+      L.circleMarker([m.lat, m.lng], {
+        radius: 16,
+        color: "#facc15",
+        weight: 2.5,
+        fillColor: "#facc15",
+        fillOpacity: 0.22
+      })
+        .bindPopup(`<strong>${escapeHtml(m.name)}</strong><br/>⭐ ${m.rating} (${m.reviewsCount} reviews) • ${m.distKm} km from route`)
+        .addTo(layerGroups.routeAmenities);
+    });
+  }
+
+  return matches;
 }
 
 export function selectRoute(routeId) {

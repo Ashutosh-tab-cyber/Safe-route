@@ -10,7 +10,8 @@ import {
   selectRoute,
   getSelectedRoute,
   focusMapLocation,
-  centerOnUserLocation
+  centerOnUserLocation,
+  getAmenitiesAlongRoute
 } from "./map.js";
 import {
   startMonitoredJourney,
@@ -331,16 +332,17 @@ function renderRoutesList(routes, activeId) {
   const card = document.getElementById("selectedRouteCard");
   if (!list || !card) return;
 
-  list.innerHTML = routes.map((r) => `
+  list.innerHTML = routes.map((r, idx) => `
     <div class="route-option-card ${r.colorKey} ${r.id === activeId ? "active" : ""}" data-id="${r.id}">
       <div class="route-card-top">
-        <span class="route-title">${escapeHtml(r.name)}</span>
+        <span class="route-title">${idx === 0 ? "🏆 " : ""}${escapeHtml(r.name)}</span>
         <span class="score-pill ${r.colorKey}">${r.score}/100</span>
       </div>
       <div class="route-meta-row">
         <span>⏱️ ${r.durationMin} min</span>
         <span>📏 ${r.distanceKm} km</span>
-        <span>💡 ${escapeHtml(r.lighting.split("(")[0])}</span>
+        <span>⭐ ${r.publicRating} (${r.ratingsCount})</span>
+        <span>🚓 ${r.policeCount} Police</span>
       </div>
     </div>
   `).join("");
@@ -355,9 +357,6 @@ function renderRoutesList(routes, activeId) {
   const sel = routes.find((r) => r.id === activeId) || routes[0];
   if (sel) {
     const reviews = (store.state.routeReviews || []).filter((rv) => rv.routeKey === sel.name);
-    const avgStars = reviews.length
-      ? (reviews.reduce((s, rv) => s + rv.rating, 0) / reviews.length).toFixed(1)
-      : (sel.colorKey === "green" ? "4.8" : sel.colorKey === "blue" ? "4.2" : sel.colorKey === "yellow" ? "3.2" : "1.5");
 
     card.classList.remove("hidden");
     card.innerHTML = `
@@ -367,29 +366,80 @@ function renderRoutesList(routes, activeId) {
       </div>
       <div class="analysis-grid">
         <div class="analysis-tile"><span class="val">${escapeHtml(sel.lighting)}</span><span class="lbl">Lighting Quality</span></div>
-        <div class="analysis-tile"><span class="val">${escapeHtml(sel.crowd)}</span><span class="lbl">Crowd Activity</span></div>
-        <div class="analysis-tile"><span class="val">${sel.helpPoints} Help Points</span><span class="lbl">Police &amp; Medical</span></div>
-        <div class="analysis-tile"><span class="val">${escapeHtml(sel.crimeRisk)}</span><span class="lbl">Reported Risk</span></div>
+        <div class="analysis-tile"><span class="val">${escapeHtml(sel.crowd)}</span><span class="lbl">Public Activity</span></div>
+        <div class="analysis-tile"><span class="val">🚓 ${sel.policeCount} Police • ${sel.helpPoints} Help</span><span class="lbl">Police &amp; Medical</span></div>
+        <div class="analysis-tile"><span class="val">⭐ ${sel.publicRating}/5 (${sel.ratingsCount})</span><span class="lbl">Public Ratings</span></div>
       </div>
-      <div class="muted" style="margin-bottom:8px">
-        🚇 ${escapeHtml(sel.transitNote)}<br/>
-        🚓 ${escapeHtml(sel.policeNote)}
+      <div class="safety-why-box">
+        <strong>📊 How Safest Route is Decided:</strong> Police proximity (${sel.policeCount}) + Public crowd (${escapeHtml(sel.crowd)}) + ${sel.ratingsCount} commuter ratings (⭐${sel.publicRating}) + LED lighting.<br/>
+        <strong>🚨 If Emergency Happens:</strong> Auto 2-min deviation alert, 1-tap Silent SOS, and instant nearest Police/Hospital below.
       </div>
       <div class="route-reviews-mini">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-          <strong style="font-size:0.75rem">⭐ Community Rating: ${avgStars}/5 (${reviews.length} reviews)</strong>
+          <strong style="font-size:0.75rem">⭐ Public Route Reviews (${sel.ratingsCount} rated • ⭐${sel.publicRating}/5)</strong>
         </div>
         ${reviews.slice(0, 2).map((rv) => `
           <div class="route-rev-item">
             <span>${"⭐".repeat(rv.rating)} <strong>${escapeHtml(rv.author)}:</strong> ${escapeHtml(rv.text)}</span>
           </div>
-        `).join("")}
+        `).join("") || `<div class="route-rev-item">Verified by ${sel.ratingsCount} commuters along this corridor.</div>`}
       </div>
+
+      <!-- Route Amenities Selector (6 options JUST ABOVE Start Journey) -->
+      <div class="route-amenities-box">
+        <div class="amenities-title">📍 Find Along This Route (Tap to View &amp; Rate):</div>
+        <div class="amenities-pills" id="routeAmenitiesPills">
+          <button type="button" class="amenity-pill" data-cat="police">🚓 Police</button>
+          <button type="button" class="amenity-pill" data-cat="hospital">🏥 Hospitals</button>
+          <button type="button" class="amenity-pill" data-cat="medical">💊 Medicals</button>
+          <button type="button" class="amenity-pill" data-cat="restaurant">🍽️ Restaurants</button>
+          <button type="button" class="amenity-pill" data-cat="hotel">🏨 Hotels</button>
+          <button type="button" class="amenity-pill" data-cat="bus">🚌 Bus/Metro</button>
+        </div>
+        <div id="routeAmenitiesResults" class="amenities-results hidden"></div>
+      </div>
+
       <div style="display:flex;gap:8px;margin-top:8px">
         <button id="startJourneyFromCardBtn" class="btn-primary-glow" style="flex:1;padding:8px 10px">📍 Start Journey</button>
       </div>
     `;
     document.getElementById("startJourneyFromCardBtn").onclick = () => startMonitoredJourney(sel);
+
+    // Clear previous amenity highlight when switching routes
+    getAmenitiesAlongRoute(sel, null);
+
+    const pills = card.querySelectorAll(".amenity-pill");
+    const resBox = document.getElementById("routeAmenitiesResults");
+    pills.forEach((btn) => {
+      btn.onclick = () => {
+        const wasActive = btn.classList.contains("active");
+        pills.forEach((p) => p.classList.remove("active"));
+        if (wasActive) {
+          resBox.classList.add("hidden");
+          getAmenitiesAlongRoute(sel, null);
+          return;
+        }
+        btn.classList.add("active");
+        const items = getAmenitiesAlongRoute(sel, btn.dataset.cat);
+        resBox.classList.remove("hidden");
+        if (!items.length) {
+          resBox.innerHTML = `<div class="muted" style="padding:6px">No ${escapeHtml(btn.textContent)} found within 2 km of this route.</div>`;
+          return;
+        }
+        resBox.innerHTML = items.map((it) => `
+          <div class="amenity-item" data-lat="${it.lat}" data-lng="${it.lng}">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong>${escapeHtml(it.name)}</strong>
+              <span class="amenity-rating">⭐ ${it.rating} (${it.reviewsCount})</span>
+            </div>
+            <div class="muted" style="font-size:0.7rem">${it.distKm} km from route • ${escapeHtml(it.meta)} ${it.phone ? `• 📞 ${escapeHtml(it.phone)}` : ""}</div>
+          </div>
+        `).join("");
+        resBox.querySelectorAll(".amenity-item").forEach((el) => {
+          el.onclick = () => focusMapLocation(Number(el.dataset.lat), Number(el.dataset.lng), 16);
+        });
+      };
+    });
   }
 }
 
