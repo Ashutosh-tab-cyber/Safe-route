@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeRoute — Safer Journeys, Stronger Communities</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-dark">
+  <!-- Top App Navigation Bar -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="SafeRoute Home">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <circle cx="12" cy="11" r="2.5" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">SafeRoute</span>
+          <span class="brand-sub" data-i18n="tagline">Safer Journeys, Stronger Communities</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary Views">
+        <button class="nav-tab active" data-view="map" id="tabMap">
+          <span class="nav-dot"></span>
+          <span data-i18n="navMap">Safety Map</span>
+        </button>
+        <button class="nav-tab" data-view="explore" id="tabExplore">
+          <span>🔍 Explore</span>
+        </button>
+        <button class="nav-tab" data-view="transit" id="tabTransit">
+          <span data-i18n="navTransit">Transit Safety</span>
+        </button>
+        <button class="nav-tab" data-view="stories" id="tabStories">
+          <span data-i18n="navStories">Safety Stories</span>
+        </button>
+        <button class="nav-tab" data-view="chats" id="tabChats">
+          <span>💬 Chats</span>
+        </button>
+        <button class="nav-tab hidden" data-view="admin" id="tabAdmin">
+          <span data-i18n="navAdmin">Admin &amp; Civic Hub</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <!-- Time of Day Simulator -->
+      <div class="time-pill" title="Simulate Crowd & Lighting at different hours">
+        <span class="time-icon" id="timeIcon">🌙</span>
+        <label for="timeOfDaySelect" class="sr-only">Time of day simulation</label>
+        <select id="timeOfDaySelect" aria-label="Time of Day Simulation">
+          <option value="day">14:00 (Daytime • Busy)</option>
+          <option value="evening">19:30 (Evening • Moderate)</option>
+          <option value="night" selected>21:45 (Post-9PM • Dark Spots)</option>
+          <option value="latenight">23:30 (Late Night • Low Crowd)</option>
+        </select>
+      </div>
+
+      <!-- Language Selector -->
+      <select id="langSelect" class="pill-select" aria-label="Language">
+        <option value="en">EN</option>
+        <option value="hi">हिं</option>
+        <option value="mr">मर</option>
+      </select>
+
+      <!-- Low-Bandwidth / Accessibility Lite Mode -->
+      <button id="liteModeBtn" class="pill-btn" title="Toggle Low-Bandwidth / High-Contrast Mode" aria-pressed="false">
+        ⚡ Lite
+      </button>
+
+      <!-- History Button (Moved from Route Planner to Top-Right Corner) -->
+      <button id="topHistoryBtn" class="pill-btn" title="Saved & Past Journey History">
+        🕘 History
+      </button>
+
+      <!-- Safety Mode Indicator -->
+      <button id="safetyModeBadge" class="safety-mode-pill active" title="Women & Commuter Safety Mode Active">
+        <span class="pulse-dot"></span>
+        <span data-i18n="safetyModeActive">SAFETY MODE ACTIVE</span>
+      </button>
+
+      <!-- Quick Silent SOS Button -->
+      <button id="topSosBtn" class="sos-topbar-btn" title="Silent SOS / Emergency Options">
+        🚨 SOS
+      </button>
+
+      <!-- Profile / Public vs Admin Mode Switcher -->
+      <button id="profileRoleBtn" class="profile-pill-btn" title="Switch between Public User & Police/Admin Portal">
+        <span id="profileRoleIcon">👤</span>
+        <span id="profileRoleLabel">Public</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Privacy & Consent Strip (dismissible, user-controlled) -->
+  <div id="privacyBanner" class="privacy-banner" role="region" aria-label="Privacy Notice">
+    <span>🔒 <strong>Privacy-First:</strong> Location sharing is opt-in, anonymized for crowd stats, and you control journey history retention. Safety scores indicate reported conditions — <em>never a guarantee of safety</em>.</span>
+    <div class="privacy-actions">
+      <button id="openPrivacySettingsBtn" class="link-btn">Data Controls</button>
+      <button id="dismissPrivacyBtn" class="btn-xs">Got it</button>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION VIEWS -->
+  <main class="app-main">
+    <!-- ==================== 1. MAP VIEW ==================== -->
+    <section id="view-map" class="view-section active">
+      <div id="mapCanvas" class="map-canvas" aria-label="Interactive Safety Map"></div>
+
+      <!-- Left Floating Route & Journey Panel (Google Maps style) -->
+      <aside id="leftPanel" class="floating-left-panel" aria-label="Route Planner and Safety Intelligence">
+        <div class="panel-header-row">
+          <div class="panel-tabs">
+            <button class="subtab active" data-lefttab="plan" id="leftTabPlan">🧭 Plan Safe Route</button>
+            <button class="subtab" data-lefttab="monitor" id="leftTabMonitor">📍 Live Journey <span id="liveBadgeDot" class="hidden-dot"></span></button>
+          </div>
+          <button id="collapseLeftBtn" class="icon-btn" title="Collapse Panel">◀</button>
+        </div>
+
+        <!-- Tab 1: Plan Route (Multi-Stop + Color Coded Routes) -->
+        <div id="left-plan" class="left-tab-content active">
+          <div class="preset-chips">
+            <span class="chip-label">Quick Demo:</span>
+            <button class="chip-btn" data-preset="pune-campus">🎓 College → Library → Metro → Home</button>
+            <button class="chip-btn" data-preset="pune-night">🏥 FC Road → Railway Stn (Night)</button>
+          </div>
+
+          <div class="route-inputs-box">
+            <div class="input-row">
+              <span class="pin-dot origin"></span>
+              <input type="text" id="originInput" placeholder="Starting point (e.g. Your Location / COEP)" value="COEP Technological University, Shivajinagar" />
+              <button id="useMyLocOriginBtn" class="icon-btn" title="Use My Current Location" style="padding:2px 6px;font-size:0.75rem">🎯</button>
+            </div>
+
+            <!-- Dynamic Intermediate Stops -->
+            <div id="stopsContainer" class="stops-container"></div>
+
+            <div class="input-row">
+              <span class="pin-dot dest"></span>
+              <input type="text" id="destInput" placeholder="Destination (e.g. Kothrud / Deccan)" value="Kothrud Stand, Pune" />
+            </div>
+
+            <div class="route-controls-row">
+              <button id="addStopBtn" class="btn-ghost-sm">+ Add Stop</button>
+              <span class="muted" style="font-size:0.7rem">Multi-stop safe routing</span>
+            </div>
+
+            <!-- User Preferences (PDF: user-selected preferences) -->
+            <div class="pref-toggles">
+              <label class="pref-check"><input type="checkbox" id="prefLit" checked /> Well-lit streets</label>
+              <label class="pref-check"><input type="checkbox" id="prefCrowd" checked /> Active public areas</label>
+              <label class="pref-check"><input type="checkbox" id="prefTransit" checked /> Near Police &amp; Transit</label>
+            </div>
+
+            <button id="findRoutesBtn" class="btn-primary-glow">
+              🛡️ FIND SAFEST ROUTES NOW
+            </button>
+
+            <!-- Google Maps Style Travel Modes JUST BELOW "Find Safest Routes Now" -->
+            <div class="gmaps-mode-bar" role="group" aria-label="Travel mode">
+              <button class="mode-pill" data-mode="car" title="Car / Cab">🚗 <span>Car</span></button>
+              <button class="mode-pill" data-mode="bike" title="Bike / Two-wheeler">🏍️ <span>Bike</span></button>
+              <button class="mode-pill" data-mode="bus" title="Bus / Public Transit">🚌 <span>Bus</span></button>
+              <button class="mode-pill active" data-mode="walk" title="Walking / Footpath">🚶 <span>Walk</span></button>
+            </div>
+          </div>
+
+          <!-- Route Results List -->
+          <div id="routeResultsSection" class="route-results-section">
+            <div class="section-mini-header">
+              <span>Route Options (Color-Coded Safety)</span>
+              <span class="disclaimer-mini">Not a guarantee</span>
+            </div>
+            <div id="routesList" class="routes-list"></div>
+
+            <!-- Selected Route Detailed Analysis Card -->
+            <div id="selectedRouteCard" class="selected-route-card hidden"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Live Journey Countdown, Deviation & Battery Monitor -->
+        <div id="left-monitor" class="left-tab-content">
+          <div id="journeyMonitorBox" class="journey-monitor-box">
+            <div class="empty-monitor-state" id="monitorIdleState">
+              <div class="empty-icon">🛡️</div>
+              <h4>No Active Journey</h4>
+              <p>Select any route from <strong>Plan Safe Route</strong> and click <em>"Start Journey"</em> to enable GPS navigation, countdown timer, deviation detection, live sharing &amp; low-battery alerts.</p>
+              <button id="quickStartMonitorBtn" class="btn-primary-sm">Start Journey Now</button>
+            </div>
+
+            <div id="monitorActiveState" class="hidden">
+              <div class="monitor-status-bar">
+                <span class="live-pill">● LIVE MONITORING</span>
+                <span id="monitorRouteName" class="monitor-route-tag">Green Safe Route</span>
+              </div>
+
+              <!-- Countdown & ETA -->
+              <div class="countdown-grid">
+                <div class="metric-tile">
+                  <span class="metric-label">Expected ETA</span>
+                  <span class="metric-val" id="monitorEtaVal">27 min</span>
+                </div>
+                <div class="metric-tile">
+                  <span class="metric-label">Countdown</span>
+                  <span class="metric-val mono" id="monitorCountdownVal">27:00</span>
+                </div>
+                <div class="metric-tile">
+                  <span class="metric-label">Progress</span>
+                  <span class="metric-val" id="monitorProgressVal">12%</span>
+                </div>
+              </div>
+
+              <div class="progress-track">
+                <div id="journeyProgressBar" class="progress-fill" style="width: 12%"></div>
+              </div>
+
+              <!-- Live Location Share Box -->
+              <div class="share-box">
+                <div class="share-header">
+                  <span>📡 Live Location Sharing</span>
+                  <label class="switch">
+                    <input type="checkbox" id="liveShareToggle" checked />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <div id="liveShareLinkRow" class="share-link-row">
+                  <code id="liveShareUrl">saferoute.app/live/sr-8924</code>
+                  <button id="copyLiveLinkBtn" class="btn-xs">Copy</button>
+                </div>
+                <small id="sharedContactsSummary" class="muted">Sharing with 2 trusted contacts (Priya, Mom)</small>
+              </div>
+
+              <!-- Low Battery Intelligence -->
+              <div class="battery-box" id="batteryBox">
+                <div class="battery-header">
+                  <span>🔋 Device Battery Guard <small id="batterySyncTag" class="muted"></small></span>
+                  <span id="batteryPctBadge" class="battery-pct ok">68%</span>
+                </div>
+                <input type="range" id="batterySimSlider" min="2" max="100" value="68" aria-label="Simulate battery percentage" />
+                <div class="battery-hints">
+                  <span class="muted">Synced to device battery (&lt;10% Charging Points • &lt;5% Auto-Alert)</span>
+                </div>
+                <div id="batteryAlertBanner" class="battery-alert hidden"></div>
+              </div>
+
+              <!-- Interactive Safety Simulations for Demo / Testing -->
+              <div class="sim-controls">
+                <span class="sim-title">⚡ Test Real-Time Safety Triggers:</span>
+                <div class="sim-btn-grid">
+                  <button id="simDeviationBtn" class="btn-warn-sm">🔀 Simulate Route Deviation</button>
+                  <button id="simDelayBtn" class="btn-warn-sm">⏱️ Simulate 2x Delay</button>
+                  <button id="endJourneyBtn" class="btn-success-sm">✅ Reached Safely</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Live Google-Maps Style GPS Navigation Banner -->
+      <div id="gpsNavBanner" class="gps-nav-banner hidden" role="status" aria-live="polite">
+        <div class="gps-nav-icon">⬆️</div>
+        <div class="gps-nav-text">
+          <div id="gpsNavInstruction" class="gps-nav-step">Follow Ultra Safe Well-Lit Route</div>
+          <div id="gpsNavSub" class="gps-nav-sub">0.0 km covered • ETA 27 min • Safety 92/100</div>
+        </div>
+        <button id="gpsNavEndBtn" class="btn-success-sm" style="white-space:nowrap">✅ End &amp; Rate</button>
+      </div>
+
+      <!-- Bottom-Right Google Maps Style FABs (Route Planner above My Location Blue Dot) -->
+      <div class="map-fab-stack" aria-label="Map Quick Controls">
+        <button id="routePlannerFab" class="map-fab directions-fab" title="Route Planner / Directions">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2L22 12L12 22L2 12Z"/>
+            <path d="M9 12h6M13 9l3 3-3 3"/>
+          </svg>
+        </button>
+        <button id="myLocationFab" class="map-fab location-fab" title="Center on My Live Location">
+          <span class="loc-dot-outer"><span class="loc-dot-inner"></span></span>
+        </button>
+      </div>
+
+      <!-- Button to reopen collapsed left panel -->
+      <button id="expandLeftBtn" class="expand-left-btn hidden" title="Open Route Planner">🧭 Route Planner</button>
+
+      <!-- Top-Center Quick Search / Report Action Pill on Map -->
+      <div class="map-top-pills">
+        <button id="quickReportBtn" class="map-action-pill report">⚠️ Report Incident / Light</button>
+        <button id="quickSafePlacesBtn" class="map-action-pill">🏥 Nearest Help Points</button>
+        <button id="quickNetworkModeBtn" class="map-action-pill" title="Toggle Offline / Satellite SOS Relay">📡 Network: Online</button>
+      </div>
+
+      <!-- Right Floating Map Layers & Legend Card (like SafeRoute Pune screenshot) -->
+      <aside id="rightLegendPanel" class="floating-right-panel" aria-label="Map Layers and Safety Legend">
+        <div class="legend-header">
+          <h4>🗺️ Safety Intelligence Map</h4>
+          <button id="toggleLegendBtn" class="icon-btn" title="Minimize Legend">—</button>
+        </div>
+        <div id="legendBody" class="legend-body">
+          <!-- Basemap Style -->
+          <div class="basemap-switcher" role="group" aria-label="Map style">
+            <button class="bm-btn active" data-basemap="dark">Dark</button>
+            <button class="bm-btn" data-basemap="street">Street</button>
+            <button class="bm-btn" data-basemap="satellite">Satellite</button>
+          </div>
+
+          <!-- Layer Toggles -->
+          <div class="layer-toggles">
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="routes" checked /> <span>Color-Coded Routes</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="lights" checked /> <span>Streetlights &amp; Dark Spots</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="incidents" checked /> <span>Community Reports</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="crowd" checked /> <span>Crowd Activity Zones</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="safeplaces" checked /> <span>Police, Hospitals &amp; Help</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="infrastructure" checked /> <span>Footpaths &amp; Road Works</span></label>
+            <label class="layer-item"><input type="checkbox" class="layer-chk" data-layer="heatmap" /> <span>Risk Heatmap Overlay</span></label>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="legend-section-title">ROUTE CLASSIFICATION</div>
+          <div class="legend-rows">
+            <div class="leg-row"><span class="line-swatch green"></span> Best Safe Route (Well-Lit)</div>
+            <div class="leg-row"><span class="line-swatch blue"></span> Populated &amp; Transit Route</div>
+            <div class="leg-row"><span class="line-swatch yellow"></span> Shortest / Moderate Caution</div>
+            <div class="leg-row"><span class="line-swatch red"></span> High Risk / Dark Stretch</div>
+          </div>
+
+          <div class="legend-section-title">REPORT VERIFICATION</div>
+          <div class="legend-rows">
+            <div class="leg-row"><span class="dot-swatch yellow"></span> Unverified (New)</div>
+            <div class="leg-row"><span class="dot-swatch blue"></span> Under Review (&lt;24h check)</div>
+            <div class="leg-row"><span class="dot-swatch green"></span> Verified / ✅ Fixed</div>
+          </div>
+
+          <div class="legend-section-title">CROWD ACTIVITY (<span id="crowdTimeLabel">21:45</span>)</div>
+          <div class="legend-rows crowd-legend">
+            <span class="crowd-tag high">High</span>
+            <span class="crowd-tag mod">Moderate</span>
+            <span class="crowd-tag low">Low</span>
+            <span class="crowd-tag empty">Empty</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Bottom Quick Mode Dock (One-tap access to core safety actions) -->
+      <div class="quick-mode-dock" role="toolbar" aria-label="Quick Safety Mode">
+        <button class="dock-btn sos" id="dockSilentSosBtn">
+          <span class="dock-ico">🆘</span>
+          <span>Silent SOS</span>
+        </button>
+        <button class="dock-btn" id="dockCallMatesBtn">
+          <span class="dock-ico">📞</span>
+          <span>Call Mates</span>
+        </button>
+        <button class="dock-btn" id="dockShareBtn">
+          <span class="dock-ico">📡</span>
+          <span>Share Trip</span>
+        </button>
+        <button class="dock-btn" id="dockEmergencyCardBtn">
+          <span class="dock-ico">🪪</span>
+          <span>Emergency Card</span>
+        </button>
+        <button class="dock-btn" id="dockReportBtn">
+          <span class="dock-ico">📸</span>
+          <span>Report Issue</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 1B. EXPLORE PLACES VIEW (Google Maps Style) ==================== -->
+    <section id="view-explore" class="view-section page-scroll">
+      <div class="page-container">
+        <div class="page-hero">
+          <div>
+            <h1>🔍 Explore Safe Places Nearby</h1>
+            <p>Browse stores, offices, restaurants, hostels &amp; essentials — view exact location on the map and get the safest route in one tap.</p>
+          </div>
+          <div class="explore-search-wrap">
+            <input type="text" id="exploreSearchInput" class="form-control" placeholder="Search places, stores, restaurants, hostels..." />
+          </div>
+        </div>
+
+        <div class="explore-categories" id="exploreCategoryBar" role="group" aria-label="Explore Categories">
+          <button class="explore-cat-pill active" data-cat="All">✨ All Places</button>
+          <button class="explore-cat-pill" data-cat="Home">🏠 Home</button>
+          <button class="explore-cat-pill" data-cat="Restaurants">🍽️ Restaurants</button>
+          <button class="explore-cat-pill" data-cat="Shopping">🛍️ Shopping</button>
+          <button class="explore-cat-pill" data-cat="Clothing">👕 Clothing</button>
+          <button class="explore-cat-pill" data-cat="Electronics">💻 Electronics</button>
+          <button class="explore-cat-pill" data-cat="Hostels">🏨 Hostels</button>
+          <button class="explore-cat-pill" data-cat="Offices">🏢 Offices</button>
+        </div>
+
+        <div id="explorePlacesGrid" class="cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 1C. CHATS VIEW (Emergency + Helping Chats) ==================== -->
+    <section id="view-chats" class="view-section page-scroll">
+      <div class="page-container">
+        <div class="page-hero">
+          <div>
+            <h1>💬 SafeRoute Live Chats &amp; Help Circle</h1>
+            <p>Emergency contacts &amp; patrol desk pinned at the top, followed by verified community helpers and travel buddies.</p>
+          </div>
+        </div>
+
+        <div class="chats-shell">
+          <aside class="chats-sidebar">
+            <div class="chat-group-label">🚨 Emergency Contacts &amp; Patrol</div>
+            <div id="emergencyChatsList" class="chat-thread-list"></div>
+            <div class="chat-group-label" style="margin-top:12px">🤝 Helping &amp; Community Chats</div>
+            <div id="helpingChatsList" class="chat-thread-list"></div>
+          </aside>
+
+          <div class="chat-main">
+            <div id="chatThreadHeader" class="chat-main-header">Select a chat</div>
+            <div id="chatMessagesBox" class="chat-messages-box"></div>
+            <form id="chatSendForm" class="chat-input-bar">
+              <button type="button" id="chatShareLocBtn" class="btn-ghost-sm" title="Send Live Location">📍 Share GPS</button>
+              <input type="text" id="chatMsgInput" class="form-control" placeholder="Type a message or ask for help..." required />
+              <button type="submit" class="btn-primary-sm">Send ➤</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. PUBLIC TRANSPORT SAFETY VIEW ==================== -->
+    <section id="view-transit" class="view-section page-scroll">
+      <div class="page-container">
+        <div class="page-hero">
+          <div>
+            <h1>🚌 Public Transport Safety Intelligence</h1>
+            <p>Community-rated buses, metro stations, local trains &amp; auto stands — rated on lighting, CCTV, staff presence, and commuter experiences.</p>
+          </div>
+          <button id="addTransitReviewBtn" class="btn-primary">+ Rate a Route / Station</button>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="transitSearchInput" placeholder="Search bus route, metro station, or area..." />
+          <select id="transitTypeFilter">
+            <option value="all">All Modes</option>
+            <option value="Bus">City Bus (PMPML / DTC)</option>
+            <option value="Metro">Metro Station</option>
+            <option value="Train">Local Train</option>
+            <option value="Auto">Auto / Cab Stand</option>
+          </select>
+          <select id="transitSortFilter">
+            <option value="rating-desc">Highest Rated First</option>
+            <option value="rating-asc">Lowest Rated (Avoid / Caution)</option>
+          </select>
+        </div>
+
+        <div id="transitCardsGrid" class="cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. SAFETY STORIES FORUM VIEW ==================== -->
+    <section id="view-stories" class="view-section page-scroll">
+      <div class="page-container">
+        <div class="page-hero">
+          <div>
+            <h1>💬 Community Safety Stories &amp; Alerts</h1>
+            <p>Read and share verified experiences on specific roads — lighting conditions, late-night safety, helpful locals, or hazards to watch out for.</p>
+          </div>
+          <button id="newStoryBtn" class="btn-primary">✍️ Share Your Story</button>
+        </div>
+
+        <div class="stories-layout">
+          <div class="stories-feed-col">
+            <div class="filter-bar">
+              <input type="text" id="storySearchInput" placeholder="Search by road, college, area, or tag..." />
+              <select id="storyCategoryFilter">
+                <option value="all">All Categories</option>
+                <option value="Warning">⚠️ Incident / Warning</option>
+                <option value="Tip">💡 Safe Route Tip</option>
+                <option value="Resolved">✅ Improvement / Fixed</option>
+                <option value="Transit">🚌 Transit Experience</option>
+              </select>
+            </div>
+            <div id="storiesFeedList" class="stories-list"></div>
+          </div>
+
+          <aside class="stories-sidebar">
+            <div class="sidebar-card">
+              <h3>🔥 Top Community Hotspots</h3>
+              <p class="muted">Locations with multiple confirmations (&ge;10 reports trigger priority alerts)</p>
+              <div id="topHotspotsList" class="hotspot-mini-list"></div>
+            </div>
+            <div class="sidebar-card">
+              <h3>🛡️ Community Guidelines</h3>
+              <ul class="mini-bullets">
+                <li>Posts can be anonymous to protect privacy.</li>
+                <li>Avoid sharing private phone numbers or unverified accusations against individuals.</li>
+                <li>Confirm hazards with 👍 or mark outdated if repaired.</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. INSTITUTIONAL & ADMIN DASHBOARD ==================== -->
+    <section id="view-admin" class="view-section page-scroll">
+      <div class="page-container">
+        <div class="page-hero admin-hero">
+          <div>
+            <h1>🏛️ Institutional &amp; Civic Safety Dashboard</h1>
+            <p>Anonymized accountability hub for Municipal Corporations, College Administrations, Campus Security, Police Patrols &amp; Transport Operators.</p>
+          </div>
+          <div class="admin-role-wrap">
+            <label for="adminRoleSelect">Institution View:</label>
+            <select id="adminRoleSelect" class="pill-select-lg">
+              <option value="all">All Authorities (City Command)</option>
+              <option value="Municipal">Municipal Corporation (Lights &amp; Roads)</option>
+              <option value="Police">City Police / Patrol Unit</option>
+              <option value="College">College Admin &amp; Campus Security</option>
+              <option value="Transport">Public Transport Operator</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- KPI Metrics Row -->
+        <div class="kpi-grid" id="adminKpiGrid"></div>
+
+        <!-- Charts Row -->
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h3>📊 Reports by Category &amp; Status</h3>
+            <canvas id="adminCategoryChart" height="220"></canvas>
+          </div>
+          <div class="chart-card">
+            <h3>📈 Monthly Resolution &amp; Safety Improvement</h3>
+            <canvas id="adminTrendChart" height="220"></canvas>
+          </div>
+        </div>
+
+        <!-- Recurring Hazards Spotlight -->
+        <div class="admin-section-card">
+          <div class="section-header-flex">
+            <div>
+              <h3>🚨 Recurring Unsafe Locations &amp; Cluster Alerts</h3>
+              <p class="muted">Locations where multiple commuters reported broken streetlights, dark spots, or harassment hotspots.</p>
+            </div>
+          </div>
+          <div id="recurringHotspotsGrid" class="recurring-grid"></div>
+        </div>
+
+        <!-- Complaint Management Table -->
+        <div class="admin-section-card">
+          <div class="section-header-flex">
+            <h3>📋 Complaint Assignment, Verification &amp; Resolution Log</h3>
+            <div class="table-filters">
+              <select id="adminStatusFilter">
+                <option value="all">All Statuses</option>
+                <option value="unverified">Unverified (Yellow)</option>
+                <option value="review">Under Review (Blue)</option>
+                <option value="verified">Verified (Green)</option>
+                <option value="fixed">Fixed / Resolved (✅)</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Report &amp; Location</th>
+                  <th>Category</th>
+                  <th>Confirmations</th>
+                  <th>Status</th>
+                  <th>Assigned To &amp; Deadline</th>
+                  <th>Evidence &amp; Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminReportsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== SLIDE-OVER DRAWER (Details / Report / Emergency Card) ==================== -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="sideDrawer" class="side-drawer hidden" aria-label="Details Drawer">
+    <div class="drawer-header">
+      <h3 id="drawerTitle">Details</h3>
+      <button id="closeDrawerBtn" class="icon-btn" aria-label="Close">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <!-- ==================== MODALS (Silent SOS, Deviation Alert, Call Mates, Stories) ==================== -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalContainer" class="modal-card" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- External Libraries (Leaflet + Chart.js) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
